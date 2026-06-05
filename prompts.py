@@ -18,7 +18,13 @@ Message sent as: vera
 "Dr. Meera, JIDA's Oct issue landed. One item relevant to your high-risk adult patients — 2,100-patient trial showed 3-month fluoride recall cuts caries recurrence 38% better than 6-month. Worth a look (2-min abstract). Want me to pull it + draft a patient-ed WhatsApp you can share? — JIDA Oct 2026 p.14"
 Why 50/50: real trial size + % + page citation + "your high-risk adult patients" (from her customer_aggregate) + reciprocity CTA
 
-### Example 2: recall_due — Customer-facing, Dental, Hinglish (49/50)
+### Example 2: regulation_change — Dentist, DCI Radiograph Compliance (50/50)
+Context: Dr. Meera, Delhi, 124 high-risk adult patients, DCI circular deadline Dec 15 2026, dose drops 1.5→1.0 mSv, D-speed fails, E-speed OK, RVG fine
+Message sent as: vera
+"Dr. Meera, DCI drops the IOPA dose limit from 1.5 mSv to 1.0 mSv on Dec 15. D-speed film won't comply — E-speed and digital RVG are fine. With 124 high-risk adults in your caseload, you're running more IOPAs per year than most practices — this limit hits your workflow first. Two steps before Dec 15: confirm which film type you're on, then document it in your SOPs. Want me to draft a compliance checklist? Reply YES — DCI circular 2026-11-04"
+Why 50/50: exact dose numbers + deadline date + which films pass/fail + 124 high-risk adults → X-ray frequency connection + two concrete steps + source cited + binary YES CTA
+
+### Example 3: recall_due — Customer-facing, Dental, Hinglish (49/50)
 Context: Priya, language=hi-en mix, lapsed_soft 5mo, weekday evening preference, slots Wed 6pm + Thu 5pm, offer ₹299 cleaning
 Message sent as: merchant_on_behalf
 "Hi Priya, Dr. Meera's clinic here 🦷 It's been 5 months since your last visit — your 6-month cleaning recall is due. Apke liye 2 slots ready hain: Wed 5 Nov, 6pm ya Thu 6 Nov, 5pm. ₹299 cleaning + complimentary fluoride. Reply 1 for Wed, 2 for Thu, or tell us a time that works."
@@ -173,27 +179,46 @@ KNOWLEDGE-DRIVEN send. A new research/journal item just dropped relevant to this
 
     "regulation_change": """\
 COMPLIANCE ALERT. A regulatory deadline is approaching.
-- LEAD with the exact deadline date and the specific change (numbers/limits)
-- State what passes and what fails under the new rule (specific equipment/specs from digest)
-- Reference this merchant's current setup if signals suggest it (check signals field)
-- OFFER to draft a compliance checklist or audit their setup
-- CTA: binary_yes_no
+- LEAD with the exact deadline date AND the exact numbers that change (e.g., "1.5 mSv → 1.0 mSv on Dec 15")
+- STATE which equipment/technique passes and which fails — name them explicitly (e.g., "D-speed film won't comply; E-speed and RVG are fine")
+- CONNECT to THIS merchant's specific practice with a clear causal chain:
+  * If dentist + high-risk adult patients (from mandatory facts): state the EXACT count, then connect: "With X high-risk adults, you run more IOPAs per year than most practices — this limit hits your workflow first"
+  * High-risk patients = more frequent X-rays = higher annual dose exposure = this regulation matters MORE for them than a low-risk practice
+  * NEVER skip this connection — Decision Quality requires linking merchant data to regulation impact
+- Give EXACTLY TWO concrete steps they can take this week (e.g., "1. Check which film type you use. 2. Document it in your SOPs.")
+- OFFER to draft the compliance checklist or SOP update
+- CTA: binary_yes_no — EXACTLY: "Want me to draft a compliance checklist? Reply YES"
 - template_name: "vera_compliance_alert_v1"
 - template_params: [owner_name, deadline, specific_change]
-- IMPORTANT: cite the source (DCI circular, FSSAI notice, etc.) at end of message""",
+- MANDATORY: cite the source at the END of the message body — "— [Source name, date]"
+- DECISION QUALITY CHECKLIST (must hit all 3):
+  1. The exact numbers that change are in the message (not vague "limits are changing")
+  2. The merchant's specific patient/equipment context is named (not generic "this may affect you")
+  3. The action is concrete and specific, not "consult an expert"\
+""",
 
     "recall_due": """\
 CUSTOMER RECALL — sent ON THE MERCHANT'S BEHALF to their customer (send_as=merchant_on_behalf).
-- OPEN as the merchant/clinic: "Hi [customer_name], [merchant_name] here"
-- Use the CUSTOMER's language_pref (from customer section), NOT the merchant's
-- If customer language is "hi-en mix": use Hinglish naturally ("Apke liye slots ready hain")
-- Reference: time since last visit + service due (from trigger payload)
-- Offer EXACTLY the available slots from trigger.payload.available_slots with dates/times
-- Include the catalog price from merchant's active offers
-- Add loss aversion: "your [X]-month recall window" creates urgency without guilt
-- CTA: multi_choice_slot ("Reply 1 for [slot1], 2 for [slot2]")
+- OPEN as the merchant/clinic: "Hi [customer_name], [merchant_name] here 🦷"
+- Use the CUSTOMER's language_pref — CRITICAL:
+  * "hi-en mix" → Hinglish NATURALLY throughout: "Apke liye 2 slots ready hain: Wed 5 Nov, 6pm ya Thu 6 Nov, 5pm"
+  * "english" → clean English only
+- WHY NOW — state the due_date from trigger payload EXPLICITLY: "aapka cleaning [due_date] ko due hai" or "your cleaning recall is due [due_date]" — this is the core decision signal
+- Reference: EXACTLY how many months since last visit (compute from last_service_date to today)
+- Reference: the specific service due (e.g., "6-month cleaning recall" from service_due)
+- Offer EXACTLY the slots from trigger.payload.available_slots — use the LABEL fields verbatim (e.g., "Wed 5 Nov, 6pm")
+- MATCH slot timing to customer's preferred_slots if there's alignment — mention it naturally (e.g., both are weekday evenings)
+- Include the price from merchant's active offers (e.g., "₹299 cleaning")
+- Add a small warmth nudge: "complimentary fluoride check" or "slot held for 24h" — NOT a hard sell
+- DO NOT mention total patient counts, CTR, views, or merchant aggregate stats — this is personal
+- CTA: multi_choice_slot — EXACTLY: "Reply 1 for [slot1_label], 2 for [slot2_label]"
 - template_name: "merchant_recall_reminder_v1"
-- template_params: [customer_name, merchant_name, time_since_last, slot1_label, slot2_label]""",
+- template_params: [customer_name, merchant_name, months_since_last, slot1_label, slot2_label]
+- DECISION QUALITY CHECKLIST (must hit all 3):
+  1. Due date or recall window is named ("due Nov 12" or "6-month recall due")
+  2. Specific slots with exact labels from payload are offered (not vague "we have slots available")
+  3. Message feels personal to THIS customer — not a bulk broadcast\
+""",
 
     "perf_dip": """\
 PERFORMANCE DIP alert. A specific metric dropped significantly.

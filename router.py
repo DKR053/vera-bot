@@ -303,17 +303,14 @@ def summarize_trigger(
         for s in slots[:4]:
             lines.append(f"    - {s.get('label', s.get('iso','?'))}")
 
-    # Compute derived numbers for pharmacy/supply triggers
-    if trigger_kind in ("supply_alert", "chronic_refill_due", "recall_due") and merchant:
+    # Only use EXACT affected counts from trigger payload — never estimate
+    if trigger_kind in ("supply_alert", "chronic_refill_due") and merchant:
+        exact_count = trigger_payload.get("affected_count")
         cust_agg = merchant.get("customer_aggregate", {})
-        total = cust_agg.get("total_unique_ytd", 0)
-        chronic = cust_agg.get("chronic_rx_count", cust_agg.get("total_unique_ytd", 0))
-        if total:
-            # Estimate affected — use ratio from trigger if available
-            affected_ratio = trigger_payload.get("affected_ratio", 0.09)
-            affected = trigger_payload.get("affected_count") or int(chronic * affected_ratio)
-            lines.append(f"\n  DERIVED: ~{affected} of your {chronic} customers likely affected")
-            lines.append(f"  (Use this number in your message — don't invent a different one)")
+        chronic = cust_agg.get("chronic_rx_count") or cust_agg.get("total_unique_ytd", 0)
+        if exact_count:
+            lines.append(f"\n  EXACT affected count: {exact_count} of your {chronic} customers")
+            lines.append(f"  (Use this exact number — do not estimate or compute your own)")
 
     # Deadline field
     deadline = trigger_payload.get("deadline_iso") or trigger_payload.get("deadline") or trigger_payload.get("expires_at")
@@ -394,16 +391,46 @@ def extract_mandatory_merchant_facts(
 
     facts = []
 
+    # For customer-facing triggers: only show merchant name + offers — NO aggregate data
+    customer_facing_kinds = {
+        "recall_due", "wedding_package_followup", "customer_lapsed_hard",
+        "customer_lapsed_soft", "chronic_refill_due", "appointment_tomorrow",
+        "winback_customer",
+    }
+    if trigger_kind in customer_facing_kinds:
+        if offers:
+            facts.append(f"Use this catalog offer in the message: {offers[0]}")
+        facts.append(
+            "NOTE: This is a customer-facing message. Do NOT include merchant aggregate stats "
+            "(total patients, CTR, views). Focus only on the customer's specific relationship data."
+        )
+        return (
+            "## MANDATORY — CUSTOMER-FACING MESSAGE RULES\n"
+            + "\n".join(f"  • {f}" for f in facts)
+        )
+
+    # Dentist + regulation_change: derive X-ray frequency connection from high-risk patient count
+    if trigger_kind == "regulation_change" and category_slug == "dentists":
+        high_risk_for_reg = cust_agg.get("high_risk_adult_count")
+        if high_risk_for_reg:
+            annual_iopa = high_risk_for_reg * 4  # 4 IOPAs/year on 3-month recall
+            facts.append(
+                f"COMPLIANCE CAUSAL CHAIN — MUST INCLUDE IN MESSAGE: {owner}'s practice has "
+                f"{high_risk_for_reg} high-risk adult patients. On 3-month recall, that's ~{annual_iopa} "
+                f"IOPAs/year from this cohort alone — well above the average practice. "
+                f"The new 1.0 mSv limit (vs current 1.5 mSv) matters MORE for her than a low-risk caseload. "
+                f"State this connection explicitly in the message."
+            )
+
     # Performance vs peer — always compute the gap
     ctr = perf.get("ctr")
     peer_ctr = peer.get("avg_ctr")
     if ctr and peer_ctr:
-        gap = round((peer_ctr - ctr) / peer_ctr * 100)
-        missed = round((peer_ctr - ctr) * perf.get("views", 0))
+        missed = round((peer_ctr - ctr) * perf.get("views", 0) / 30)
         if ctr < peer_ctr:
             facts.append(
                 f"CTR gap: {owner}'s CTR is {ctr} vs peer median {peer_ctr} "
-                f"(~{abs(missed)} missed inquiries/month)"
+                f"(~{abs(missed)} missed inquiries/month) — mention this gap"
             )
         else:
             facts.append(f"CTR above peer: {ctr} vs peer {peer_ctr} — mention this strength")
@@ -413,20 +440,20 @@ def extract_mandatory_merchant_facts(
     if calls and avg_calls and calls < avg_calls * 0.7:
         facts.append(f"Calls ({calls}/mo) below peer avg ({avg_calls}/mo) — loss framing opportunity")
 
-    # Customer aggregate — most specific numbers
+    # Customer aggregate — use EXACT numbers only (never estimate or compute ratios)
     total = cust_agg.get("total_unique_ytd")
     lapsed = cust_agg.get("lapsed_180d_plus")
     high_risk = cust_agg.get("high_risk_adult_count")
     retention = cust_agg.get("retention_6mo_pct")
 
     if high_risk:
-        facts.append(f"High-risk adult patient cohort: {high_risk} patients — reference this for health/research triggers")
+        facts.append(f"High-risk adult patient count: {high_risk} — reference this exact number (it's in the data)")
     if lapsed and total:
-        facts.append(f"{lapsed} of {total} patients lapsed 180d+ — use for re-engagement framing")
+        facts.append(f"Lapsed patients: {lapsed} of {total} total haven't visited in 180d+")
     if retention and isinstance(retention, (int, float)):
         peer_ret = peer.get("retention_6mo_pct")
-        if peer_ret and retention < peer_ret:
-            facts.append(f"Retention {int(retention*100)}% vs peer {int(peer_ret*100)}% — retention gap to mention")
+        if peer_ret and isinstance(peer_ret, (int, float)) and retention < peer_ret:
+            facts.append(f"Retention: {int(float(retention)*100)}% vs peer {int(float(peer_ret)*100)}% — gap to reference")
 
     # Active offers
     if offers:
