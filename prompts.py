@@ -137,6 +137,8 @@ Scope: {trigger_scope}
 ## MERCHANT
 {merchant_summary}
 
+{mandatory_facts}
+
 ## CATEGORY KNOWLEDGE
 {category_summary}
 
@@ -147,11 +149,13 @@ Scope: {trigger_scope}
 ## COMPOSITION INSTRUCTIONS FOR THIS TRIGGER KIND
 {kind_instructions}
 
-## REMINDER
-- Use the exact name from "OWNER / HOW TO ADDRESS" in the merchant summary
-- Quote numbers from the context. Cite sources for research/compliance.
-- Your rationale must explain the specific trigger signal — judge cross-checks it against your message
-- No URLs
+## FINAL CHECKLIST BEFORE WRITING
+1. Am I using the name from "OWNER / HOW TO ADDRESS"? (not the business name)
+2. Am I referencing at least 2 facts from the MANDATORY section above?
+3. Am I citing the source for any research/compliance claim?
+4. Is there exactly ONE CTA?
+5. No URLs in the body?
+6. Does my rationale match what my message actually says?
 
 Return ONLY valid JSON matching the output format in your system prompt.
 """
@@ -342,6 +346,7 @@ def get_tick_prompt(
     category_summary: str,
     customer_section: str,
     conversation_history: str,
+    mandatory_facts: str = "",
 ) -> str:
     kind_instructions = KIND_INSTRUCTIONS.get(trigger_kind, DEFAULT_KIND_INSTRUCTIONS)
     return _TICK_BASE.format(
@@ -350,6 +355,7 @@ def get_tick_prompt(
         trigger_scope=trigger_scope,
         trigger_context=trigger_context,
         merchant_summary=merchant_summary,
+        mandatory_facts=mandatory_facts or "",
         category_summary=category_summary,
         customer_section=customer_section,
         conversation_history=conversation_history or "(no prior conversation)",

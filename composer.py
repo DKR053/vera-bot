@@ -34,6 +34,7 @@ from prompts import (
 )
 from router import (
     RouteTarget,
+    extract_mandatory_merchant_facts,
     summarize_category,
     summarize_customer,
     summarize_merchant,
@@ -168,6 +169,9 @@ async def compose_tick_message(target: RouteTarget) -> Optional[Dict[str, Any]]:
         target.category_payload, target.merchant_payload
     )
     customer_section = summarize_customer(target.customer_payload)
+    mandatory_facts = extract_mandatory_merchant_facts(
+        target.merchant_payload, target.category_payload, target.trigger_kind
+    )
 
     # Prior conversation history for this merchant
     conv_history = ""
@@ -186,6 +190,7 @@ async def compose_tick_message(target: RouteTarget) -> Optional[Dict[str, Any]]:
         category_summary=category_summary,
         customer_section=customer_section,
         conversation_history=conv_history,
+        mandatory_facts=mandatory_facts,
     )
 
     raw = await _call_groq(VERA_SYSTEM_PROMPT, user_prompt)
