@@ -119,7 +119,7 @@ class StateStore:
         """
         bucket = self._contexts.setdefault(scope, {})
         existing = bucket.get(context_id)
-        if existing and existing["version"] >= version:
+        if existing and existing["version"] > version:
             return False, existing["version"]
         bucket[context_id] = {"version": version, "payload": payload}
         return True, None
