@@ -26,7 +26,7 @@ from config import (
     LLM_TIMEOUT_SECONDS,
 )
 from prompts import (
-    FALLBACK_MESSAGES,
+    build_data_fallback,
     FALLBACK_REPLY,
     VERA_SYSTEM_PROMPT,
     REPLY_PROMPT_TEMPLATE,
@@ -39,6 +39,10 @@ from router import (
     summarize_merchant,
     summarize_trigger,
 )
+
+# Semaphore — max 5 concurrent Groq calls to avoid rate limiting + timeouts
+import asyncio
+_groq_semaphore = asyncio.Semaphore(5)
 from store import Conversation
 
 logger = logging.getLogger(__name__)
@@ -100,15 +104,16 @@ async def _call_groq(system_prompt: str, user_prompt: str) -> Optional[str]:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=LLM_TIMEOUT_SECONDS) as client:
-            t0 = time.monotonic()
-            resp = await client.post(GROQ_API_URL, headers=headers, json=body)
-            elapsed = time.monotonic() - t0
-            resp.raise_for_status()
-            data = resp.json()
-            text = data["choices"][0]["message"]["content"].strip()
-            logger.info("Groq OK %.2fs | %d chars", elapsed, len(text))
-            return text
+        async with _groq_semaphore:
+            async with httpx.AsyncClient(timeout=LLM_TIMEOUT_SECONDS) as client:
+                t0 = time.monotonic()
+                resp = await client.post(GROQ_API_URL, headers=headers, json=body)
+                elapsed = time.monotonic() - t0
+                resp.raise_for_status()
+                data = resp.json()
+                text = data["choices"][0]["message"]["content"].strip()
+                logger.info("Groq OK %.2fs | %d chars", elapsed, len(text))
+                return text
     except httpx.TimeoutException:
         logger.error("Groq timed out after %ds", LLM_TIMEOUT_SECONDS)
     except httpx.HTTPStatusError as e:
@@ -159,7 +164,8 @@ async def compose_tick_message(target: RouteTarget) -> Optional[Dict[str, Any]]:
     merchant_summary = summarize_merchant(target.merchant_payload)
     category_summary = summarize_category(target.category_payload)
     trigger_context = summarize_trigger(
-        target.trigger_payload, target.trigger_kind, target.category_payload
+        target.trigger_payload, target.trigger_kind,
+        target.category_payload, target.merchant_payload
     )
     customer_section = summarize_customer(target.customer_payload)
 
@@ -184,26 +190,30 @@ async def compose_tick_message(target: RouteTarget) -> Optional[Dict[str, Any]]:
 
     raw = await _call_groq(VERA_SYSTEM_PROMPT, user_prompt)
     if raw is None:
-        fallback_body = FALLBACK_MESSAGES.get(target.trigger_kind, FALLBACK_MESSAGES["default"])
+        fallback_body = build_data_fallback(
+            target.trigger_kind, target.merchant_payload, target.trigger_payload
+        )
         return {
             "send": True,
             "body": fallback_body,
             "cta": "open_ended",
             "template_name": f"vera_{target.trigger_kind}_v1",
             "template_params": _extract_merchant_name(target.merchant_payload),
-            "rationale": "Fallback — LLM unavailable",
+            "rationale": f"Data-driven fallback for {target.trigger_kind} — LLM unavailable",
         }
 
     parsed = _parse_json(raw)
     if parsed is None:
-        fallback_body = FALLBACK_MESSAGES.get(target.trigger_kind, FALLBACK_MESSAGES["default"])
+        fallback_body = build_data_fallback(
+            target.trigger_kind, target.merchant_payload, target.trigger_payload
+        )
         return {
             "send": True,
             "body": fallback_body,
             "cta": "open_ended",
             "template_name": f"vera_{target.trigger_kind}_v1",
             "template_params": _extract_merchant_name(target.merchant_payload),
-            "rationale": "Fallback — JSON parse failed",
+            "rationale": f"Data-driven fallback for {target.trigger_kind} — JSON parse failed",
         }
 
     # Validate "send" decision
