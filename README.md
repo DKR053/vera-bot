@@ -81,3 +81,4 @@ python test_harness.py
 - **4-layer JSON parsing** — LLM output is always parsed safely; never crashes
 - **IST-aware timing** — quiet hours 10 PM–7 AM, peak windows 9-11 AM and 6-9 PM
 - **Fallback messages** — even if Groq fails, response is warm Hinglish (not an error)
+# redeployed Fri Jun  5 13:23:43 IST 2026
