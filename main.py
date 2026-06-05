@@ -321,3 +321,18 @@ async def reply(req: ReplyRequest) -> ReplyResponse:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+# ---------------------------------------------------------------------------
+# POST /v1/reset  — wipe all in-memory state (for local testing only)
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/reset")
+async def reset() -> Dict[str, str]:
+    from store import StateStore
+    # Rebuild the singleton state from scratch
+    store._contexts = {"category": {}, "merchant": {}, "customer": {}, "trigger": {}}
+    store._conversations = {}
+    store._suppressed = {}
+    logger.info("State reset — all contexts, conversations, suppressions cleared")
+    return {"status": "reset", "timestamp": _now_iso()}
