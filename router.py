@@ -382,6 +382,7 @@ def extract_mandatory_merchant_facts(
     """
     identity = merchant.get("identity", {})
     owner = identity.get("owner_first_name", "") or identity.get("name", "")
+    category_slug = merchant.get("category_slug", "")
     perf = merchant.get("performance", {})
     cust_agg = merchant.get("customer_aggregate", {})
     signals = merchant.get("signals", [])
